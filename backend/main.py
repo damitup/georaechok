@@ -1,7 +1,10 @@
+import mimetypes
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ai_analyzer import AnalysisError, AnalyzeResponse, analyze_conversation, check_settings
@@ -56,3 +59,10 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
 
     print(f"[analyze] 결과 {result.riskLevel}, 신호 {len(result.signals)}개")
     return result
+
+
+# 웹 버전(backend/web)을 같은 서버에서 제공한다. 웹페이지는 상대 경로로 /analyze를 호출하므로 CORS가 필요 없다.
+# "/" 전체를 받는 mount이므로 API 경로보다 뒤에 등록해야 /analyze 요청이 먼저 처리된다.
+# Windows는 레지스트리 설정에 따라 .js를 text/plain으로 응답할 수 있으므로 형식을 명시한다.
+mimetypes.add_type("text/javascript", ".js")
+app.mount("/", StaticFiles(directory=Path(__file__).with_name("web"), html=True), name="web")

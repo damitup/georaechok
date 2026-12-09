@@ -1,0 +1,653 @@
+/* 색상은 Chrome Extension(sidepanel.html)의 위험 수준 색상 체계를 그대로 따른다. */
+:root {
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-muted: #f9fafb;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --text: #1f2937;
+  --text-strong: #111827;
+  --text-muted: #6b7280;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  --error: #b42318;
+
+  --safe-bg: #f0fdf4;
+  --safe-border: #86efac;
+  --safe-accent: #15803d;
+  --caution-bg: #fff7e6;
+  --caution-border: #f5a623;
+  --caution-accent: #c2410c;
+  --danger-bg: #fff1f2;
+  --danger-border: #fb7185;
+  --danger-accent: #dc2626;
+
+  --radius: 14px;
+  --radius-small: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 16px rgba(16, 24, 40, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--text-strong);
+  line-height: 1.35;
+}
+
+button {
+  font-family: inherit;
+}
+
+.container {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+main.container {
+  padding-bottom: 48px;
+}
+
+/* 선 아이콘. 색은 글자색(currentColor)을 따른다. */
+.icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 헤더 */
+.site-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.header-inner {
+  display: flex;
+  align-items: center;
+  height: 64px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 800;
+  font-size: 17px;
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.brand-name {
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--text-strong);
+}
+.brand-tagline {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 소개 */
+.intro {
+  padding: 36px 0 24px;
+}
+.intro h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.intro p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* 탭 */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: #e8ecf3;
+  border-radius: 12px;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+/* 아이콘과 글자를 같은 높이 기준으로 수직 중앙 정렬한다. */
+.tab .icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.tab-label {
+  display: block;
+  line-height: 18px;
+}
+.tab:hover {
+  color: var(--text-strong);
+}
+.tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1);
+}
+.tab:focus-visible,
+.btn:focus-visible,
+.textarea:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 2px;
+}
+
+/* 패널 안의 카드, 안내 문구, 오류는 같은 간격으로 쌓는다. 숨겨진 요소는 간격을 차지하지 않는다. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 카드 */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+}
+.card-head h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.card-desc {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* 입력 */
+.field-message {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--caution-accent);
+}
+.textarea {
+  display: block;
+  width: 100%;
+  /* 이미지 업로드 카드와 비슷한 높이가 되도록 고정 높이를 두고, 긴 대화는 내부 스크롤로 본다. */
+  height: 160px;
+  min-height: 96px;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.7;
+  resize: vertical;
+}
+.textarea:focus {
+  background: var(--surface);
+  border-color: var(--primary);
+}
+/* [대화 붙여넣기] 안내 문구 ............ 0 / 500자. 좁은 화면에서는 줄바꿈된다. */
+.input-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.input-meta .btn {
+  flex: none;
+}
+.hint {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.counter {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.counter.over {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* 버튼 */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.btn-primary {
+  min-width: 140px;
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.btn-ghost {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+.btn-small {
+  min-height: 36px;
+  padding: 6px 12px;
+  gap: 6px;
+  font-size: 13px;
+}
+.btn-small .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* 분석 중 표시. 버튼에 loading class가 있을 때만 보인다. */
+.spinner {
+  display: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.btn.loading .spinner {
+  display: inline-block;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2s;
+  }
+}
+
+/* 상태와 오류 */
+.status {
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.status:empty {
+  display: none;
+}
+.alert {
+  padding: 14px 16px;
+  border: 1px solid #fecdca;
+  border-radius: var(--radius-small);
+  background: #fffbfa;
+  color: var(--error);
+  font-size: 14px;
+}
+.card .alert {
+  margin-top: 16px;
+}
+/* 면책 안내. 결과 카드 위에 작게, 강조하지 않고 표시한다. */
+.disclaimer {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+/* 문구가 두 줄이 되어도 아이콘이 첫 글자 옆에 붙어 있도록 인라인으로 둔다. */
+.disclaimer .icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.notice {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-small);
+  background: var(--primary-soft);
+  color: #1e40af;
+  font-size: 14px;
+}
+
+/* 결과 전 안내 영역 */
+.placeholder {
+  border-style: dashed;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: center;
+}
+.placeholder p {
+  margin: 0;
+}
+.placeholder-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.placeholder-list li::before {
+  content: "· ";
+}
+
+/* 분석 결과 영역. 입력 카드(흰색)와 구분되도록 연한 회색 바탕의 별도 섹션으로 둔다. */
+.result-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #eef1f6;
+}
+.result-area-title {
+  margin: 0;
+  font-size: 16px;
+}
+.result-area .placeholder {
+  padding: 28px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.result-area .status {
+  padding: 24px 8px;
+}
+.result-area .result {
+  box-shadow: none;
+}
+
+/* 결과 카드. 위험 수준 class(safe/caution/danger)가 색상 변수를 정한다. */
+.result {
+  --card-bg: var(--surface);
+  --card-border: var(--border);
+  --card-accent: var(--text-strong);
+  background: var(--card-bg);
+  border-color: var(--card-border);
+  border-width: 1px 1px 1px 6px;
+}
+.result.safe {
+  --card-bg: var(--safe-bg);
+  --card-border: var(--safe-border);
+  --card-accent: var(--safe-accent);
+}
+.result.caution {
+  --card-bg: var(--caution-bg);
+  --card-border: var(--caution-border);
+  --card-accent: var(--caution-accent);
+}
+.result.danger {
+  --card-bg: var(--danger-bg);
+  --card-border: var(--danger-border);
+  --card-accent: var(--danger-accent);
+}
+.result-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.result-caption {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.risk-badge {
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--card-accent);
+  color: #fff;
+  font-size: 16px;
+}
+.safe-message {
+  margin: 14px 0 0;
+  color: var(--card-accent);
+  font-weight: 600;
+}
+.section-title {
+  margin: 22px 0 10px;
+  font-size: 15px;
+}
+.signal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signal {
+  padding: 14px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.8);
+}
+.signal + .signal {
+  margin-top: 10px;
+}
+.signal-type {
+  font-weight: 700;
+  color: var(--card-accent);
+}
+.field-label {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.evidence {
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--surface-muted);
+  white-space: pre-wrap;
+}
+.reason {
+  margin-top: 2px;
+  font-size: 14px;
+  color: #4b5563;
+}
+.recommendation {
+  margin: 0;
+}
+
+/* 이미지 업로드 */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 36px 16px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  text-align: center;
+  cursor: pointer;
+}
+.dropzone:hover,
+.dropzone.dragover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.dropzone:focus-within {
+  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 2px;
+}
+.dropzone-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--primary);
+}
+.dropzone-title {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.dropzone-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.preview {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.preview img {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  background: #f1f3f6;
+}
+.preview-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+}
+.preview-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  word-break: normal;
+}
+.file-size {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* 모바일 */
+@media (max-width: 560px) {
+  body {
+    font-size: 14px;
+  }
+  .intro {
+    padding: 24px 0 18px;
+  }
+  .intro h1 {
+    font-size: 21px;
+  }
+  .card {
+    padding: 18px 16px;
+  }
+  .result-area {
+    padding: 14px 12px 12px;
+  }
+  /* 좁은 화면: 첫 줄 [대화 붙여넣기] ... 0 / 500자, 둘째 줄 안내 문구 */
+  .input-meta .hint {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .actions .btn {
+    flex: 1;
+  }
+  .btn-primary {
+    min-width: 0;
+  }
+}

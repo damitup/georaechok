@@ -1,0 +1,382 @@
+// 거래촉 웹 버전. 페이지와 API를 같은 FastAPI 서버가 제공하므로 상대 경로로 호출한다.
+// 화면에 넣는 모든 외부 입력과 AI 응답은 textContent로만 표시해 HTML로 해석되지 않게 한다.
+"use strict";
+
+// 웹 버전 전용 입력 제한. 서버(backend/ai_analyzer.py)와 Extension은 5,000자까지 허용한다.
+const MAX_TEXT_LENGTH = 500;
+const REQUEST_TIMEOUT_MS = 30000; // 서버의 Gemini 제한 시간(25초)보다 길게 잡는다.
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+const RISK_LEVEL_LABELS = { SAFE: "안전", CAUTION: "주의", DANGER: "위험" };
+const RISK_LEVEL_CLASSES = { SAFE: "safe", CAUTION: "caution", DANGER: "danger" };
+
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------------------
+// 탭
+// ---------------------------------------------------------------------------
+const tabs = [
+  { tab: $("tab-chat"), panel: $("panel-chat") },
+  { tab: $("tab-image"), panel: $("panel-image") },
+];
+
+function selectTab(index, moveFocus) {
+  tabs.forEach(({ tab, panel }, i) => {
+    const selected = i === index;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    panel.hidden = !selected;
+  });
+  if (moveFocus) {
+    tabs[index].tab.focus();
+  }
+}
+
+tabs.forEach(({ tab }, index) => {
+  tab.addEventListener("click", () => selectTab(index, false));
+  // 좌우 방향키로 탭 이동 (WAI-ARIA 탭 패턴)
+  tab.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+      return;
+    }
+    event.preventDefault();
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    selectTab((index + step + tabs.length) % tabs.length, true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 대화 분석
+// ---------------------------------------------------------------------------
+const chatInput = $("chat-input");
+const chatCounter = $("chat-counter");
+const chatInputMessage = $("chat-input-message");
+const chatPasteButton = $("chat-paste");
+const chatClearButton = $("chat-clear");
+const chatAnalyzeButton = $("chat-analyze");
+const chatStatus = $("chat-status");
+const chatError = $("chat-error");
+const chatPlaceholder = $("chat-placeholder");
+const chatResult = $("chat-result");
+const chatRiskLevel = $("chat-risk-level");
+const chatSafeMessage = $("chat-safe-message");
+const chatSignalSection = $("chat-signal-section");
+const chatSignalList = $("chat-signal-list");
+const chatRecommendation = $("chat-recommendation");
+
+let chatLoading = false;
+
+const OVER_LIMIT_MESSAGE = `대화가 ${MAX_TEXT_LENGTH.toLocaleString("ko-KR")}자를 넘습니다. 분석할 대화 부분만 남기고 나머지는 지워 주세요.`;
+
+// 입력은 자르지 않고, 제한을 넘으면 안내하고 분석 버튼만 막는다.
+function updateChatCounter() {
+  const length = chatInput.value.length;
+  const over = length > MAX_TEXT_LENGTH;
+  chatCounter.textContent = `${length.toLocaleString("ko-KR")} / ${MAX_TEXT_LENGTH.toLocaleString("ko-KR")}자`;
+  chatCounter.classList.toggle("over", over);
+  chatAnalyzeButton.disabled = chatLoading || over;
+  if (over) {
+    showInputMessage(OVER_LIMIT_MESSAGE);
+  } else if (chatInputMessage.textContent === OVER_LIMIT_MESSAGE) {
+    chatInputMessage.hidden = true;
+  }
+}
+
+function showChatError(message) {
+  chatError.textContent = message;
+  chatError.hidden = false;
+}
+
+function resetChatOutput() {
+  chatError.hidden = true;
+  chatResult.hidden = true;
+  chatStatus.textContent = "";
+  chatPlaceholder.hidden = false;
+}
+
+function setChatLoading(loading) {
+  chatLoading = loading;
+  chatAnalyzeButton.classList.toggle("loading", loading);
+  chatAnalyzeButton.querySelector(".btn-label").textContent = loading ? "분석 중..." : "분석하기";
+  chatInput.readOnly = loading;
+  chatClearButton.disabled = loading;
+  chatPasteButton.disabled = loading;
+  updateChatCounter();
+}
+
+async function requestJson(path, body) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error("분석 서버의 응답이 너무 늦습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    throw new Error("분석 서버에 연결할 수 없습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.");
+  }
+
+  if (!response.ok) {
+    // 서버가 보낸 사용자 안내 메시지({"detail": "..."})가 있으면 그대로 보여 준다.
+    const errorBody = await response.json().catch(() => null);
+    if (typeof errorBody?.detail === "string") {
+      throw new Error(errorBody.detail);
+    }
+    throw new Error(`분석 서버에서 오류가 발생했습니다. (HTTP ${response.status})`);
+  }
+  return response.json();
+}
+
+function createTextElement(tagName, className, text) {
+  const element = document.createElement(tagName);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+// 위험 신호 이름 > 근거(evidence) > 판단 이유(reason) 순서로 그린다. (Extension과 같은 순서)
+function createSignalItem(signal) {
+  const item = document.createElement("li");
+  item.className = "signal";
+  item.append(createTextElement("div", "signal-type", signal.type));
+
+  const evidence = Array.isArray(signal.evidence) ? signal.evidence : [];
+  if (evidence.length > 0) {
+    item.append(createTextElement("div", "field-label", "실제 대화 근거"));
+    for (const quote of evidence) {
+      item.append(createTextElement("blockquote", "evidence", `"${quote}"`));
+    }
+  }
+
+  item.append(createTextElement("div", "field-label", "판단 이유"));
+  item.append(createTextElement("div", "reason", signal.reason));
+  return item;
+}
+
+function showChatResult(result) {
+  chatRiskLevel.textContent = RISK_LEVEL_LABELS[result.riskLevel] ?? result.riskLevel;
+
+  chatResult.classList.remove("safe", "caution", "danger");
+  const levelClass = RISK_LEVEL_CLASSES[result.riskLevel];
+  if (levelClass !== undefined) {
+    chatResult.classList.add(levelClass);
+  }
+
+  const signals = Array.isArray(result.signals) ? result.signals : [];
+  const hasSignals = signals.length > 0;
+  chatSafeMessage.hidden = hasSignals || result.riskLevel !== "SAFE";
+  chatSignalSection.hidden = !hasSignals;
+  chatSignalList.replaceChildren(...signals.map(createSignalItem));
+
+  chatRecommendation.textContent = result.recommendation;
+  chatPlaceholder.hidden = true;
+  chatResult.hidden = false;
+}
+
+async function analyzeChat() {
+  if (chatLoading) {
+    return;
+  }
+  resetChatOutput();
+
+  const text = chatInput.value.trim();
+  if (text === "") {
+    showChatError("분석할 대화를 입력해 주세요.");
+    chatInput.focus();
+    return;
+  }
+
+  setChatLoading(true);
+  chatPlaceholder.hidden = true;
+  chatStatus.textContent = "AI가 대화를 분석하고 있습니다. 최대 30초 정도 걸릴 수 있습니다.";
+  try {
+    showChatResult(await requestJson("/analyze", { text }));
+    chatResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (error) {
+    showChatError(error instanceof Error ? error.message : "알 수 없는 오류가 발생했습니다.");
+    chatPlaceholder.hidden = false;
+  } finally {
+    chatStatus.textContent = "";
+    setChatLoading(false);
+  }
+}
+
+function showInputMessage(message) {
+  chatInputMessage.textContent = message;
+  chatInputMessage.hidden = false;
+}
+
+const MANUAL_PASTE_GUIDE = "입력창을 클릭한 뒤 Ctrl+V(Mac은 ⌘+V)로 직접 붙여넣어 주세요.";
+
+// 클립보드의 텍스트를 커서 위치에 붙여넣는다. 사용자가 내용을 확인한 뒤 직접 분석하도록 자동 분석은 하지 않는다.
+async function pasteFromClipboard() {
+  chatInputMessage.hidden = true;
+
+  // Clipboard API는 HTTPS 또는 localhost에서만 제공되며, 지원하지 않는 브라우저도 있다.
+  if (!navigator.clipboard?.readText) {
+    showInputMessage(`이 브라우저에서는 붙여넣기 버튼을 사용할 수 없습니다. ${MANUAL_PASTE_GUIDE}`);
+    chatInput.focus();
+    return;
+  }
+
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    // 사용자가 클립보드 접근 권한을 거부했거나 브라우저가 막은 경우
+    showInputMessage(`클립보드 접근이 허용되지 않았습니다. ${MANUAL_PASTE_GUIDE}`);
+    chatInput.focus();
+    return;
+  }
+
+  if (text.trim() === "") {
+    showInputMessage("클립보드에 복사된 텍스트가 없습니다. 거래 대화를 복사한 뒤 다시 눌러 주세요.");
+    chatInput.focus();
+    return;
+  }
+
+  chatInput.focus();
+  chatInput.setRangeText(text, chatInput.selectionStart, chatInput.selectionEnd, "end");
+  resetChatOutput();
+  updateChatCounter(); // 500자를 넘으면 여기서 안내한다.
+}
+
+chatInput.addEventListener("input", () => {
+  chatInputMessage.hidden = true;
+  updateChatCounter();
+});
+// Ctrl+Enter(맥은 Cmd+Enter)로도 분석할 수 있다.
+chatInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !chatAnalyzeButton.disabled) {
+    event.preventDefault();
+    void analyzeChat();
+  }
+});
+chatAnalyzeButton.addEventListener("click", () => void analyzeChat());
+chatPasteButton.addEventListener("click", () => void pasteFromClipboard());
+chatClearButton.addEventListener("click", () => {
+  chatInput.value = "";
+  chatInputMessage.hidden = true;
+  resetChatOutput();
+  updateChatCounter();
+  chatInput.focus();
+});
+
+updateChatCounter();
+
+// ---------------------------------------------------------------------------
+// 이미지 분석 (현재는 선택과 미리보기만. 분석 API는 다음 단계에서 연결한다.)
+// ---------------------------------------------------------------------------
+const imageInput = $("image-input");
+const imageDropzone = $("image-dropzone");
+const imagePreview = $("image-preview");
+const imagePreviewImg = $("image-preview-img");
+const imageFileName = $("image-file-name");
+const imageFileSize = $("image-file-size");
+const imageRemoveButton = $("image-remove");
+const imageError = $("image-error");
+
+let previewUrl = null;
+let selectedImage = null; // 다음 단계에서 /analyze-image로 보낼 파일
+
+function formatBytes(bytes) {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
+function validateImage(file) {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    return "JPG, PNG, WEBP 형식의 이미지만 업로드할 수 있습니다.";
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return `이미지 크기가 너무 큽니다. 5MB 이하의 이미지를 선택해 주세요. (선택한 파일: ${formatBytes(file.size)})`;
+  }
+  if (file.size === 0) {
+    return "빈 파일입니다. 다른 이미지를 선택해 주세요.";
+  }
+  return null;
+}
+
+function clearImage() {
+  if (previewUrl !== null) {
+    URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+  }
+  selectedImage = null;
+  imageInput.value = "";
+  imagePreviewImg.removeAttribute("src");
+  imagePreview.hidden = true;
+  imageDropzone.hidden = false;
+}
+
+function selectImage(file) {
+  imageError.hidden = true;
+  const problem = validateImage(file);
+  if (problem !== null) {
+    clearImage();
+    imageError.textContent = problem;
+    imageError.hidden = false;
+    return;
+  }
+
+  clearImage();
+  selectedImage = file;
+  previewUrl = URL.createObjectURL(file);
+  imagePreviewImg.src = previewUrl;
+  imageFileName.textContent = file.name;
+  imageFileName.title = file.name;
+  imageFileSize.textContent = formatBytes(file.size);
+  imageDropzone.hidden = true;
+  imagePreview.hidden = false;
+}
+
+// 브라우저가 형식을 알면서도 디코딩하지 못하는 파일(손상된 이미지 등)
+imagePreviewImg.addEventListener("error", () => {
+  if (selectedImage === null) {
+    return;
+  }
+  clearImage();
+  imageError.textContent = "이미지를 불러올 수 없습니다. 손상되지 않은 다른 이미지를 선택해 주세요.";
+  imageError.hidden = false;
+});
+
+imageInput.addEventListener("change", () => {
+  const file = imageInput.files?.[0];
+  if (file !== undefined) {
+    selectImage(file);
+  }
+});
+
+imageRemoveButton.addEventListener("click", () => {
+  clearImage();
+  imageError.hidden = true;
+  imageInput.click();
+});
+
+imageDropzone.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  imageDropzone.classList.add("dragover");
+});
+imageDropzone.addEventListener("dragleave", () => {
+  imageDropzone.classList.remove("dragover");
+});
+imageDropzone.addEventListener("drop", (event) => {
+  event.preventDefault();
+  imageDropzone.classList.remove("dragover");
+  const file = event.dataTransfer?.files?.[0];
+  if (file !== undefined) {
+    selectImage(file);
+  }
+});
+
+// 드롭 영역 밖에 파일을 놓았을 때 브라우저가 파일을 열어 페이지를 벗어나지 않게 한다.
+window.addEventListener("dragover", (event) => event.preventDefault());
+window.addEventListener("drop", (event) => event.preventDefault());
