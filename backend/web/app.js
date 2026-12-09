@@ -14,7 +14,10 @@ const MAX_IMAGE_SIDE = 1280;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const RISK_LEVEL_LABELS = { SAFE: "안전", CAUTION: "주의", DANGER: "위험" };
+// 대화·이미지 분석 중 공통 안내. 예상 소요 시간은 표시하지 않는다.
+const LOADING_MESSAGE = "잠시만 기다려 주세요.";
+
+const RISK_LEVEL_LABELS ={ SAFE: "안전", CAUTION: "주의", DANGER: "위험" };
 const RISK_LEVEL_CLASSES = { SAFE: "safe", CAUTION: "caution", DANGER: "danger" };
 
 const $ = (id) => document.getElementById(id);
@@ -199,7 +202,7 @@ async function analyzeChat() {
 
   setChatLoading(true);
   chatPlaceholder.hidden = true;
-  chatStatus.textContent = "AI가 대화를 분석하고 있습니다. 최대 30초 정도 걸릴 수 있습니다.";
+  chatStatus.textContent = LOADING_MESSAGE;
   try {
     showChatResult(await requestJson("/analyze", { text }));
     chatResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -304,22 +307,22 @@ const IMAGE_LEVELS = {
   LOW: {
     label: "의심 정황 적음",
     className: "safe",
-    note: "눈에 띄는 AI 생성 의심 정황이 적다는 의미이며, 실제 촬영 사진이거나 거래가 안전하다는 뜻은 아닙니다.",
+    note: "뚜렷한 AI 생성 의심 정황은 확인되지 않았습니다. 다만 실제 촬영 여부를 보장하지는 않습니다.",
   },
   MEDIUM: {
     label: "일부 의심 정황",
     className: "caution",
-    note: "일부 의심 정황이 관찰되었다는 의미이며, AI 생성 이미지로 확정된 것은 아닙니다.",
+    note: "AI 생성이 의심되는 부분이 일부 보입니다. 촬영 환경이나 화질의 영향일 가능성도 있습니다.",
   },
   HIGH: {
     label: "의심 정황 뚜렷함",
     className: "danger",
-    note: "비교적 뚜렷한 의심 정황이 관찰되었다는 의미이며, AI 생성 이미지로 확정된 것은 아닙니다.",
+    note: "AI 생성이 의심되는 특징이 여러 부분에서 보입니다. 다만 생성 여부를 확정할 수는 없습니다.",
   },
   UNCERTAIN: {
     label: "판단 어려움",
     className: "uncertain",
-    note: "이미지만으로는 판단할 근거가 부족합니다.",
+    note: "현재 이미지에서는 AI 생성 여부를 판단할 근거가 충분하지 않습니다.",
   },
 };
 
@@ -480,7 +483,7 @@ async function analyzeImage() {
   resetImageOutput();
   setImageLoading(true);
   imagePlaceholder.hidden = true;
-  imageStatus.textContent = "AI가 이미지를 살펴보고 있습니다. 보통 20~40초 정도 걸립니다.";
+  imageStatus.textContent = LOADING_MESSAGE;
   try {
     const image = await prepareImageForUpload(selectedImage);
     showImageResult(await requestJson("/analyze-image", image, IMAGE_REQUEST_TIMEOUT_MS));
