@@ -6,6 +6,11 @@
 const MAX_TEXT_LENGTH = 500;
 const REQUEST_TIMEOUT_MS = 30000; // 서버의 Gemini 제한 시간(25초)보다 길게 잡는다.
 
+// 이미지 분석은 대화 분석보다 오래 걸린다. 서버의 이미지 분석 제한 시간(45초)보다 길게 잡는다.
+const IMAGE_REQUEST_TIMEOUT_MS = 55000;
+// 업로드 전 축소 기준. 긴 변이 이보다 크면 비율을 유지해 줄인다.
+const MAX_IMAGE_SIDE = 1280;
+
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -106,14 +111,14 @@ function setChatLoading(loading) {
   updateChatCounter();
 }
 
-async function requestJson(path, body) {
+async function requestJson(path, body, timeoutMs = REQUEST_TIMEOUT_MS) {
   let response;
   try {
     response = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
@@ -271,7 +276,7 @@ chatClearButton.addEventListener("click", () => {
 updateChatCounter();
 
 // ---------------------------------------------------------------------------
-// 이미지 분석 (현재는 선택과 미리보기만. 분석 API는 다음 단계에서 연결한다.)
+// 이미지 분석
 // ---------------------------------------------------------------------------
 const imageInput = $("image-input");
 const imageDropzone = $("image-dropzone");
@@ -281,9 +286,46 @@ const imageFileName = $("image-file-name");
 const imageFileSize = $("image-file-size");
 const imageRemoveButton = $("image-remove");
 const imageError = $("image-error");
+const imageAnalyzeButton = $("image-analyze");
+const imageStatus = $("image-status");
+const imageAnalysisError = $("image-analysis-error");
+const imagePlaceholder = $("image-placeholder");
+const imageResult = $("image-result");
+const imageLevel = $("image-level");
+const imageLevelNote = $("image-level-note");
+const imageObservationSection = $("image-observation-section");
+const imageObservationList = $("image-observation-list");
+const imageExplanation = $("image-explanation");
+const imageRecommendation = $("image-recommendation");
+
+// 의심 수준은 검증된 확률이 아니므로, 각 수준이 무엇을 뜻하지 않는지 함께 안내한다.
+// LOW도 실제 촬영이나 거래 안전을 확인한 결과가 아니다.
+const IMAGE_LEVELS = {
+  LOW: {
+    label: "의심 정황 적음",
+    className: "safe",
+    note: "눈에 띄는 AI 생성 의심 정황이 적다는 의미이며, 실제 촬영 사진이거나 거래가 안전하다는 뜻은 아닙니다.",
+  },
+  MEDIUM: {
+    label: "일부 의심 정황",
+    className: "caution",
+    note: "일부 의심 정황이 관찰되었다는 의미이며, AI 생성 이미지로 확정된 것은 아닙니다.",
+  },
+  HIGH: {
+    label: "의심 정황 뚜렷함",
+    className: "danger",
+    note: "비교적 뚜렷한 의심 정황이 관찰되었다는 의미이며, AI 생성 이미지로 확정된 것은 아닙니다.",
+  },
+  UNCERTAIN: {
+    label: "판단 어려움",
+    className: "uncertain",
+    note: "이미지만으로는 판단할 근거가 부족합니다.",
+  },
+};
 
 let previewUrl = null;
-let selectedImage = null; // 다음 단계에서 /analyze-image로 보낼 파일
+let selectedImage = null; // /analyze-image로 보낼 파일
+let imageLoading = false;
 
 function formatBytes(bytes) {
   if (bytes < 1024 * 1024) {
@@ -305,6 +347,17 @@ function validateImage(file) {
   return null;
 }
 
+function resetImageOutput() {
+  imageAnalysisError.hidden = true;
+  imageResult.hidden = true;
+  imageStatus.textContent = "";
+  imagePlaceholder.hidden = false;
+}
+
+function updateImageAnalyzeButton() {
+  imageAnalyzeButton.disabled = imageLoading || selectedImage === null;
+}
+
 function clearImage() {
   if (previewUrl !== null) {
     URL.revokeObjectURL(previewUrl);
@@ -315,9 +368,14 @@ function clearImage() {
   imagePreviewImg.removeAttribute("src");
   imagePreview.hidden = true;
   imageDropzone.hidden = false;
+  resetImageOutput();
+  updateImageAnalyzeButton();
 }
 
 function selectImage(file) {
+  if (imageLoading) {
+    return;
+  }
   imageError.hidden = true;
   const problem = validateImage(file);
   if (problem !== null) {
@@ -336,6 +394,106 @@ function selectImage(file) {
   imageFileSize.textContent = formatBytes(file.size);
   imageDropzone.hidden = true;
   imagePreview.hidden = false;
+  updateImageAnalyzeButton();
+}
+
+function setImageLoading(loading) {
+  imageLoading = loading;
+  imageAnalyzeButton.classList.toggle("loading", loading);
+  imageAnalyzeButton.querySelector(".btn-label").textContent = loading ? "분석 중..." : "이미지 분석하기";
+  imageRemoveButton.disabled = loading;
+  imageInput.disabled = loading;
+  updateImageAnalyzeButton();
+}
+
+// 파일이나 Blob을 base64 문자열(data URL의 쉼표 뒤 부분)로 읽는다.
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
+    reader.onerror = () => reject(new Error("이미지 파일을 읽을 수 없습니다. 다른 이미지를 선택해 주세요."));
+    reader.readAsDataURL(file);
+  });
+}
+
+// 분석 요청에 보낼 이미지를 준비한다. 긴 변이 MAX_IMAGE_SIDE보다 크면 비율을 유지해 줄이고 JPEG로 바꾼다.
+// - 회전: createImageBitmap이 사진의 EXIF 방향을 반영해 그리므로, 변환 결과는 화면에 보이는 방향과 같다.
+// - 투명도: JPEG는 투명도를 지원하지 않으므로 투명한 부분은 흰색으로 채운다.
+// 줄일 필요가 없거나 브라우저가 변환하지 못하면 원본을 그대로 보낸다. (형식과 크기는 서버에서 다시 검증한다)
+async function prepareImageForUpload(file) {
+  const original = async () => ({ mimeType: file.type, data: await readAsBase64(file) });
+
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return original();
+  }
+  try {
+    const longSide = Math.max(bitmap.width, bitmap.height);
+    if (longSide <= MAX_IMAGE_SIDE) {
+      return original();
+    }
+    const scale = MAX_IMAGE_SIDE / longSide;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    if (blob === null) {
+      return original();
+    }
+    return { mimeType: "image/jpeg", data: await readAsBase64(blob) };
+  } finally {
+    bitmap.close();
+  }
+}
+
+function showImageResult(result) {
+  const level = IMAGE_LEVELS[result.suspicionLevel];
+  imageLevel.textContent = level?.label ?? result.suspicionLevel;
+  imageLevelNote.textContent = level?.note ?? "";
+
+  imageResult.classList.remove("safe", "caution", "danger", "uncertain");
+  if (level !== undefined) {
+    imageResult.classList.add(level.className);
+  }
+
+  const observations = Array.isArray(result.observations) ? result.observations : [];
+  imageObservationSection.hidden = observations.length === 0;
+  imageObservationList.replaceChildren(...observations.map((text) => createTextElement("li", "", text)));
+
+  imageExplanation.textContent = result.explanation;
+  imageRecommendation.textContent = result.recommendation;
+  imagePlaceholder.hidden = true;
+  imageResult.hidden = false;
+}
+
+async function analyzeImage() {
+  if (imageLoading || selectedImage === null) {
+    return;
+  }
+  resetImageOutput();
+  setImageLoading(true);
+  imagePlaceholder.hidden = true;
+  imageStatus.textContent = "AI가 이미지를 살펴보고 있습니다. 보통 20~40초 정도 걸립니다.";
+  try {
+    const image = await prepareImageForUpload(selectedImage);
+    showImageResult(await requestJson("/analyze-image", image, IMAGE_REQUEST_TIMEOUT_MS));
+    imageResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (error) {
+    // 실패하면 결과 카드는 숨긴 채 오류만 보여 준다.
+    imageAnalysisError.textContent = error instanceof Error ? error.message : "알 수 없는 오류가 발생했습니다.";
+    imageAnalysisError.hidden = false;
+    imagePlaceholder.hidden = false;
+  } finally {
+    imageStatus.textContent = "";
+    setImageLoading(false);
+  }
 }
 
 // 브라우저가 형식을 알면서도 디코딩하지 못하는 파일(손상된 이미지 등)
@@ -361,6 +519,8 @@ imageRemoveButton.addEventListener("click", () => {
   imageInput.click();
 });
 
+imageAnalyzeButton.addEventListener("click", () => void analyzeImage());
+
 imageDropzone.addEventListener("dragover", (event) => {
   event.preventDefault();
   imageDropzone.classList.add("dragover");
@@ -380,3 +540,5 @@ imageDropzone.addEventListener("drop", (event) => {
 // 드롭 영역 밖에 파일을 놓았을 때 브라우저가 파일을 열어 페이지를 벗어나지 않게 한다.
 window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
+
+updateImageAnalyzeButton();

@@ -472,6 +472,27 @@ main.container {
   --card-border: var(--danger-border);
   --card-accent: var(--danger-accent);
 }
+/* 이미지 분석의 UNCERTAIN(판단 근거 부족). 위험도 색이 아닌 중립 회색 계열을 쓴다. */
+.result.uncertain {
+  --card-bg: #f8fafc;
+  --card-border: #cbd5e1;
+  --card-accent: #475569;
+}
+.level-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.observation-list {
+  margin: 0;
+  padding: 12px 16px 12px 32px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.8);
+}
+.observation-list li + li {
+  margin-top: 6px;
+}
 .result-head {
   display: flex;
   align-items: center;

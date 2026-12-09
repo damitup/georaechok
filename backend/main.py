@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ai_analyzer import AnalysisError, AnalyzeResponse, analyze_conversation, check_settings
+from image_analyzer import ImageAnalyzeResponse, analyze_image
 from text_preprocessing import preprocess_text
 
 
@@ -58,6 +59,26 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
 
     print(f"[analyze] 결과 {result.riskLevel}, 신호 {len(result.signals)}개")
+    return result
+
+
+# 이미지는 base64 문자열로 받는다. multipart를 쓰지 않으므로 추가 라이브러리가 필요 없다.
+class AnalyzeImageRequest(BaseModel):
+    mimeType: str
+    data: str
+
+
+@app.post("/analyze-image", response_model=ImageAnalyzeResponse)
+def analyze_image_endpoint(request: AnalyzeImageRequest) -> ImageAnalyzeResponse:
+    # 이미지 내용은 출력하지 않고 형식과 base64 길이만 확인한다.
+    print(f"[analyze-image] {request.mimeType[:30]!r}, base64 {len(request.data)}자")
+
+    try:
+        result = analyze_image(request.mimeType, request.data)
+    except AnalysisError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+    print(f"[analyze-image] 결과 {result.suspicionLevel}, 관찰 {len(result.observations)}개")
     return result
 
 
