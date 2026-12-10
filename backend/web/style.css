@@ -467,6 +467,12 @@ main.container {
   --card-border: var(--caution-border);
   --card-accent: var(--caution-accent);
 }
+/* 이미지 분석의 MEDIUM(일부 의심 정황). 대화 분석 CAUTION은 그대로 두고 살구색 계열로 맞춘다. */
+#image-result.caution {
+  --card-bg: #fff7f0;
+  --card-border: #fdba74;
+  --card-accent: #c2410c;
+}
 .result.danger {
   --card-bg: var(--danger-bg);
   --card-border: var(--danger-border);
