@@ -1,16 +1,20 @@
-/* 색상은 Chrome Extension(sidepanel.html)의 위험 수준 색상 체계를 그대로 따른다. */
+/* 위험 수준 색상은 Chrome Extension(sidepanel.html) 체계를 따르고, 나머지는 1차 발표 브랜드 컬러(주황 계열)를 따른다. */
 :root {
-  --bg: #f5f7fb;
+  --bg: #fbfaf7;
   --surface: #ffffff;
-  --surface-muted: #f9fafb;
-  --border: #e5e7eb;
-  --border-strong: #d1d5db;
-  --text: #1f2937;
-  --text-strong: #111827;
-  --text-muted: #6b7280;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: #eff6ff;
+  --surface-muted: #faf8f5;
+  --border: #e7e1d8;
+  --border-strong: #d6cec3;
+  --text: #3a3530;
+  --text-strong: #1e1b18;
+  --text-muted: #6f665d;
+  --brand: #ff6f0f;
+  --primary: #c2410c;
+  --primary-hover: #9a3412;
+  --primary-soft: #fff1e6;
+  --focus-ring: rgba(194, 65, 12, 0.35);
+  --tab-track: #efeae2;
+  --result-area-bg: #f3f0eb;
   --error: #b42318;
 
   --safe-bg: #f0fdf4;
@@ -116,7 +120,7 @@ main.container {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   font-weight: 800;
   font-size: 17px;
@@ -157,7 +161,7 @@ main.container {
   gap: 4px;
   padding: 4px;
   margin-bottom: 16px;
-  background: #e8ecf3;
+  background: var(--tab-track);
   border-radius: 12px;
 }
 .tab {
@@ -196,7 +200,7 @@ main.container {
 .tab:focus-visible,
 .btn:focus-visible,
 .textarea:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -392,7 +396,7 @@ main.container {
   padding: 12px 14px;
   border-radius: var(--radius-small);
   background: var(--primary-soft);
-  color: #1e40af;
+  color: var(--primary-hover);
   font-size: 14px;
 }
 
@@ -421,15 +425,15 @@ main.container {
   content: "· ";
 }
 
-/* 분석 결과 영역. 입력 카드(흰색)와 구분되도록 연한 회색 바탕의 별도 섹션으로 둔다. */
+/* 분석 결과 영역. 제목과 결과 카드를 세로로 쌓는 레이아웃 컨테이너로만 쓰고, 카드는 .result 하나만 보이게 한다. */
 .result-area {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px 20px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: #eef1f6;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 .result-area-title {
   margin: 0;
@@ -445,7 +449,7 @@ main.container {
   padding: 24px 8px;
 }
 .result-area .result {
-  box-shadow: none;
+  box-shadow: var(--shadow);
 }
 
 /* 결과 카드. 위험 수준 class(safe/caution/danger)가 색상 변수를 정한다. */
@@ -454,8 +458,7 @@ main.container {
   --card-border: var(--border);
   --card-accent: var(--text-strong);
   background: var(--card-bg);
-  border-color: var(--card-border);
-  border-width: 1px 1px 1px 6px;
+  border: none;
 }
 .result.safe {
   --card-bg: var(--safe-bg);
@@ -561,7 +564,7 @@ main.container {
 .reason {
   margin-top: 2px;
   font-size: 14px;
-  color: #4b5563;
+  color: #57504a;
 }
 .recommendation {
   margin: 0;
@@ -586,7 +589,7 @@ main.container {
   background: var(--primary-soft);
 }
 .dropzone:focus-within {
-  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .dropzone-icon {
@@ -618,7 +621,7 @@ main.container {
   width: 100%;
   max-height: 420px;
   object-fit: contain;
-  background: #f1f3f6;
+  background: var(--result-area-bg);
 }
 .preview-meta {
   display: flex;
@@ -664,7 +667,7 @@ main.container {
     padding: 18px 16px;
   }
   .result-area {
-    padding: 14px 12px 12px;
+    padding: 0;
   }
   /* 좁은 화면: 첫 줄 [대화 붙여넣기] ... 0 / 500자, 둘째 줄 안내 문구 */
   .input-meta .hint {
